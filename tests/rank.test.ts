@@ -1009,6 +1009,183 @@ describe("rank places the pin first", () => {
   });
 });
 
+describe("rank warns when the first route does not clear the floor", () => {
+  // Build a small fixture where one healthy below-floor route sits
+  // ahead of one clearing route whose meter reads projected. After
+  // availability demotes the clearing route, the below-floor route is
+  // the top of the ordered list and the warning fires naming both
+  // labels and the projected reason.
+  const FIRST_BELOW_FLOOR = "small-model@primary";
+  const CLEARING = "big-model@primary";
+
+  async function withFirstBelowFloorRegistry(
+    fn: (path: string) => Promise<void> | void,
+  ): Promise<void> {
+    await withTempDir(async (dir) => {
+      const path = writeJson(dir, "registry.json", {
+        format: 1,
+        ratings: { coding: "Coding ability." },
+        meters: { "meter-clear": { notes: "Test meter for the clearing route." } },
+        router: { rank: ["coding"] },
+        tasks: {
+          "code-review": {
+            description: "Review code.",
+            minimums: { low: { coding: 5 }, normal: { coding: 7 }, high: { coding: 9 } },
+            rank: ["coding"],
+          },
+        },
+        models: {
+          "big-model": {
+            family: "good-family",
+            ratings: { coding: 10 },
+            routes: [
+              {
+                harness: "primary",
+                modelId: "big-model-1",
+                hosted: true,
+                meter: "meter-clear",
+              },
+            ],
+          },
+          "small-model": {
+            family: "ok-family",
+            ratings: { coding: 4 },
+            routes: [
+              {
+                harness: "primary",
+                modelId: "small-model-1",
+                hosted: false,
+              },
+            ],
+          },
+        },
+      });
+      await fn(path);
+    });
+  }
+
+  test("a clearing route demoted past a healthy below-floor route adds the warning", async () => {
+    await withFirstBelowFloorRegistry(async (path) => {
+      const answer = rank(
+        { task: "code-review", stakes: "high" },
+        {
+          registry: path,
+          availability: [{ meter: "meter-clear", status: "projected", percentRemaining: 12 }],
+        },
+      );
+      expectValidAnswer(answer);
+      // The warning fires once, naming both routes and the projected reason.
+      expect(answer.warnings.map((warning) => warning.code)).toEqual(["first-route-below-floor"]);
+      const warning = answer.warnings[0];
+      expect(warning?.message).toContain(FIRST_BELOW_FLOOR);
+      expect(warning?.message).toContain(CLEARING);
+      expect(warning?.message).toContain(
+        'the route\'s meter "meter-clear" is projected to exhaust (12% remaining)',
+      );
+      // The clearing route carries the projected reason: the message suffix is
+      // its reasons[0].message, not a separately authored phrase.
+      const clearingRoute = answer.routes.find((route) => route.label === CLEARING);
+      expect(clearingRoute?.availability).toBe("projected");
+      expect(clearingRoute?.reasons.map((reason) => reason.code)).toEqual(["meter-projected"]);
+      // The order itself is the documented rank-then-availability order:
+      // the below-floor route lands first because it is healthy.
+      expect(answer.routes[0]?.label).toBe(FIRST_BELOW_FLOOR);
+      expect(answer.routes[0]?.floor).toBe("below");
+      expect(answer.routes[1]?.label).toBe(CLEARING);
+      expect(answer.routes[1]?.floor).toBe("clears");
+    });
+  });
+
+  test("no warning when the first route already clears the floor", async () => {
+    await withFirstBelowFloorRegistry(async (path) => {
+      // The big route's meter reads ok here, so it clears and is healthy.
+      // The below-floor small route lands later; the first route already
+      // cleared the floor, so the warning does not fire.
+      const answer = rank(
+        { task: "code-review", stakes: "high" },
+        {
+          registry: path,
+          availability: [{ meter: "meter-clear", status: "ok", percentRemaining: 90 }],
+        },
+      );
+      expectValidAnswer(answer);
+      expect(answer.warnings).toEqual([]);
+      expect(answer.routes[0]?.label).toBe(CLEARING);
+      expect(answer.routes[0]?.floor).toBe("clears");
+      expect(answer.routes[0]?.availability).toBe("ok");
+      expect(answer.routes[1]?.label).toBe(FIRST_BELOW_FLOOR);
+      expect(answer.routes[1]?.floor).toBe("below");
+    });
+  });
+
+  test("no warning when the first route is placed by a pin (floor: skipped)", async () => {
+    await withFirstBelowFloorRegistry(async (path) => {
+      // Pin a below-floor route: the top of the list is placedBy: pin and
+      // floor: skipped, so the warning does not fire even with the clearing
+      // route's meter projected.
+      const answer = rank(
+        { task: "code-review", stakes: "high", pin: FIRST_BELOW_FLOOR },
+        {
+          registry: path,
+          availability: [{ meter: "meter-clear", status: "projected", percentRemaining: 12 }],
+        },
+      );
+      expectValidAnswer(answer);
+      expect(answer.pin?.used).toBe(true);
+      expect(answer.routes[0]?.label).toBe(FIRST_BELOW_FLOOR);
+      expect(answer.routes[0]?.floor).toBe("skipped");
+      expect(answer.routes[0]?.placedBy).toBe("pin");
+      expect(answer.warnings).toEqual([]);
+    });
+  });
+
+  test("no warning when no route clears the floor", async () => {
+    // Build a fixture where every route clears the floor at the (lower)
+    // desired minimums at stake=normal but not at stake=high: with
+    // stakes=high and no clearing route, the warning must not fire even
+    // when every surviving route is below the floor.
+    await withTempDir(async (dir) => {
+      const path = writeJson(dir, "registry.json", {
+        format: 1,
+        ratings: { coding: "Coding ability." },
+        meters: { "meter-a": { notes: "Test meter." } },
+        router: { rank: ["coding"] },
+        tasks: {
+          "code-review": {
+            description: "Review code.",
+            minimums: { low: { coding: 5 }, normal: { coding: 7 }, high: { coding: 9 } },
+            rank: ["coding"],
+          },
+        },
+        models: {
+          "small-a": {
+            family: "ok-family",
+            ratings: { coding: 3 },
+            routes: [{ harness: "primary", modelId: "small-a-1", hosted: false, meter: "meter-a" }],
+          },
+          "small-b": {
+            family: "ok-family",
+            ratings: { coding: 2 },
+            routes: [{ harness: "primary", modelId: "small-b-1", hosted: false }],
+          },
+        },
+      });
+      const answer = rank(
+        { task: "code-review", stakes: "high" },
+        {
+          registry: path,
+          availability: [{ meter: "meter-a", status: "projected", percentRemaining: 5 }],
+        },
+      );
+      expectValidAnswer(answer);
+      expect(answer.warnings).toEqual([]);
+      for (const route of answer.routes) {
+        expect(route.floor).toBe("below");
+      }
+    });
+  });
+});
+
 describe("rank resolves effort", () => {
   test("an off-ladder query effort is reported and the default applies", () => {
     const loaded = full();

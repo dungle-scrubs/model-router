@@ -558,6 +558,33 @@ function resolveFloors(
   return { floors, everyRouteBelow };
 }
 
+/** Build the `first-route-below-floor` warning when the top of the
+ * ordered `routes` is a below-floor route while a later route cleared
+ * every floor. The warning fires only when there is a floor to clear
+ * and the lead was not placed by a pin or a policy (those land with
+ * `floor: "skipped"`: the caller asked for them by name). The named
+ * clearing route is the first one in the order that cleared every
+ * floor, and its `meter-projected` reason (when present) is the
+ * message suffix: that is the rule that demoted it past the healthy
+ * below-floor route. */
+function firstRouteBelowFloorWarning(
+  routes: readonly AnswerRoute[],
+  hasFloor: boolean,
+): Coded | null {
+  if (!hasFloor) return null;
+  const first = routes[0];
+  if (first === undefined || first.floor !== "below") return null;
+  const clearing = routes.find((route) => route.floor === "clears");
+  if (clearing === undefined) return null;
+  const projected = clearing.reasons.find((reason) => reason.code === "meter-projected");
+  const reasonSuffix = projected === undefined ? "" : `: ${projected.message}`;
+  return {
+    code: "first-route-below-floor",
+    fix: `Pin "${clearing.label}" when the work needs the floor cleared.`,
+    message: `the first route "${first.label}" is below the floor, but "${clearing.label}" cleared it and ranked lower${reasonSuffix}`,
+  };
+}
+
 function acceptedGapWarnings(
   loaded: LoadedRegistry,
   profile: Profile,
@@ -1030,6 +1057,8 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
         fix: `Adjust the pin "${pinReport.label}" to a route whose meter is not exhausted, or top the meter's quota back up.`,
         message: `the pin "${pinReport.label}" was not used; its meter is exhausted`,
       });
+      const firstBelowFloor = firstRouteBelowFloorWarning(routes, floorsPresent);
+      if (firstBelowFloor !== null) warnings.push(firstBelowFloor);
       return {
         availabilityNote: null,
         contract: 1,
@@ -1044,6 +1073,9 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
       };
     }
   }
+
+  const firstBelowFloor = firstRouteBelowFloorWarning(routes, floorsPresent);
+  if (firstBelowFloor !== null) warnings.push(firstBelowFloor);
 
   return {
     availabilityNote: null,
