@@ -28,7 +28,7 @@ function registryFile(dir: string, ratings: (number | null)[] = [7, 7, 7]) {
   return writeJson(dir, "registry.json", {
     format: 1,
     ratings: { coding: "Code.", taste: "Taste." },
-    router: { rank: ["coding"] },
+    router: { rank: ["taste"] },
     meters: { a: {}, b: {}, c: {} },
     models: Object.fromEntries(models),
     tasks: {
@@ -75,10 +75,16 @@ test("priority precedes cost and secondary ratings only within uninterrupted pri
   });
 });
 
+test("priority reorders eligible alternatives behind a pin", async () => {
+  await withTempDir((dir) => {
+    expect(order(registryFile(dir), readings, { ...task, pin: "a@test" })).toBe("acb");
+  });
+});
+
 test("pins, policies, below-floor routes, unnamed minimums and unknown tasks retain their order", async () => {
   await withTempDir((dir) => {
     const registry = registryFile(dir);
-    expect(order(registry, readings, { ...task, pin: "a@test" })).toBe("acb");
+    expect(order(registry, readings, { ...task, pin: "b@test" })[0]).toBe("b");
     for (const query of [
       { ...task, stakes: "low" },
       { ...task, stakes: "high" },
