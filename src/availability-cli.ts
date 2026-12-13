@@ -8,6 +8,7 @@ import type {
   AvailabilityValue,
   Coded,
 } from "./types.js";
+import { isSpendPriority } from "./types.js";
 
 export interface AvailabilityLoad {
   readonly entries: readonly AvailabilityEntry[];
@@ -199,12 +200,14 @@ function extractEntries(items: readonly unknown[]): AvailabilityLoad {
       meter: string;
       status: AvailabilityEntryStatus;
       percentRemaining?: number;
+      spendPriority?: number;
       resetsAt?: string;
       note?: string;
     } = { meter: entry.meter, status: entry.status as AvailabilityEntryStatus };
     if (typeof entry.percentRemaining === "number") built.percentRemaining = entry.percentRemaining;
     if (typeof entry.resetsAt === "string") built.resetsAt = entry.resetsAt;
     if (typeof entry.note === "string") built.note = entry.note;
+    if (isSpendPriority(entry.spendPriority)) built.spendPriority = entry.spendPriority;
     kept.push(built);
   }
   return { entries: kept, note: null, warnings };

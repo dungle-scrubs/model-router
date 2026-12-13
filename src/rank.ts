@@ -37,6 +37,7 @@ import type {
   TaskEntry,
   TaskSummary,
 } from "./types.js";
+import { isSpendPriority } from "./types.js";
 import { ROUTER_VERSION } from "./version.js";
 
 const REMOVAL_PRIVACY: Coded = {
@@ -251,6 +252,59 @@ function compareCostFirst(a: FlatRoute, b: FlatRoute, rank: readonly string[]): 
   const byRank = byRankRatings(a, b, rank);
   if (byRank !== 0) return byRank;
   return byRouteOrder(a, b);
+}
+
+function prioritizeSpend(
+  routes: FlatRoute[],
+  entries: readonly AvailabilityEntry[],
+  primary: string,
+  preferSpeed: boolean,
+): void {
+  // A null value disqualifies the meter even if later readings have a priority.
+  const priorities = new Map<string, number | null>();
+  for (const entry of entries) {
+    const previous = priorities.get(entry.meter);
+    if (previous === null) continue;
+    if (
+      !isUsableAvailabilityEntry(entry) ||
+      entry.status !== "ok" ||
+      !isSpendPriority(entry.spendPriority)
+    ) {
+      priorities.set(entry.meter, null);
+    } else {
+      priorities.set(entry.meter, Math.min(previous ?? entry.spendPriority, entry.spendPriority));
+    }
+  }
+
+  // A pairwise comparator could move a route across a different rating or a
+  // missing reading. Stable-sort each uninterrupted run in the ordinary order.
+  const run: { route: FlatRoute; priority: number }[] = [];
+  function flush(end: number): void {
+    if (run.length > 1) {
+      run.sort((a, b) => b.priority - a.priority);
+      let index = end - run.length;
+      for (const item of run) routes[index++] = item.route;
+    }
+    run.length = 0;
+  }
+  for (const [index, route] of routes.entries()) {
+    const priority = route.meter === undefined ? undefined : priorities.get(route.meter);
+    const rating = ratingValue(route.ratings, primary);
+    if (priority == null || rating === undefined) {
+      flush(index);
+      continue;
+    }
+    const first = run[0]?.route;
+    if (
+      first &&
+      (ratingValue(first.ratings, primary) !== rating ||
+        (preferSpeed && byResponseTime(first, route) !== 0))
+    ) {
+      flush(index);
+    }
+    run.push({ route, priority });
+  }
+  flush(routes.length);
 }
 
 function availabilityOf(route: Route): AvailabilityValue {
@@ -920,6 +974,14 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
     }
   }
   clearing.sort(compareClearing);
+  const primary = effectiveRank[0];
+  if (
+    resolvedTask?.unknown === false &&
+    primary !== undefined &&
+    options.availability !== undefined
+  ) {
+    prioritizeSpend(clearing, options.availability, primary, applied.prefer === "speed");
+  }
   below.sort((a, b) => compareCapabilityFirst(a, b, effectiveRank));
 
   // Resolve effort for each ranked route. Below-floor routes still receive
