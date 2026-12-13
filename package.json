@@ -1,6 +1,6 @@
 {
   "name": "@dungle-scrubs/model-router",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "One place for model routing across your agents and applications.",
   "license": "MIT",
   "type": "module",

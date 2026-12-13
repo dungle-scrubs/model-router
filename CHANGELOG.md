@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/dungle-scrubs/model-router/compare/v0.3.0...v0.4.0) (2026-12-13)
+
+
+### Features
+
+* balance subscription use among comparable routes ([#22](https://github.com/dungle-scrubs/model-router/issues/22)) ([6c2f73b](https://github.com/dungle-scrubs/model-router/commit/6c2f73b9f58344d7f8d82d56e16381d5cdd4738f))
+
 ## [0.3.0](https://github.com/dungle-scrubs/model-router/compare/v0.2.1...v0.3.0) (2026-11-19)
 
 
