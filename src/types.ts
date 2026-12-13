@@ -181,7 +181,12 @@ export interface AvailabilityEntry {
   readonly note?: string;
   readonly percentRemaining?: number;
   readonly resetsAt?: string;
+  readonly spendPriority?: number;
   readonly status: AvailabilityEntryStatus;
+}
+
+export function isSpendPriority(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= -100 && value <= 100;
 }
 
 /** The availability document the engine accepts. `format` is the contract

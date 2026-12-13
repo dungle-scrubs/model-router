@@ -38,6 +38,12 @@
           "type": "string",
           "description": "When the limiting window ends. After this, `dropExpired` removes the entry."
         },
+        "spendPriority": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Higher values rank first among adjacent eligible routes tied on the primary rating. Only ok readings contribute. The CLI ignores invalid values and keeps the status."
+        },
         "percentRemaining": {
           "type": "number",
           "description": "Tie-breaker among same-status entries on one meter; the lowest wins."
