@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/dungle-scrubs/model-router/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Features
+
+* move routes at peak hours behind equally suitable ones ([#26](https://github.com/dungle-scrubs/model-router/issues/26)) ([d5b6b39](https://github.com/dungle-scrubs/model-router/commit/d5b6b39f02470c0c50e9a2339b6643e77ba020d6))
+
 ## [0.4.0](https://github.com/dungle-scrubs/model-router/compare/v0.3.0...v0.4.0) (2026-12-13)
 
 
