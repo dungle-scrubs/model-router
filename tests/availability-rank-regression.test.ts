@@ -66,7 +66,7 @@ describe("rank availability usability", () => {
     expectActionable(undeclared);
   });
 
-  test("all-exhausted keeps a used pin and removes nothing", async () => {
+  test("all-exhausted removes the pinned route and reports the pin unused", async () => {
     await withTempDir(async (dir) => {
       const registry = writeJson(dir, "registry.json", {
         format: 1,
@@ -88,11 +88,20 @@ describe("rank availability usability", () => {
         { registry, availability: [{ meter: "meter-a", status: "exhausted" }] },
       );
       expectValidAnswer(answer);
-      expect(answer.removed).toEqual([]);
-      expect(answer.routes.map((r) => r.availability)).toEqual(["exhausted"]);
-      expect(answer.pin?.used).toBe(true);
+      expect(answer.routes).toEqual([]);
+      expect(answer.removed.map((r) => r.label)).toEqual(["model-a@harness-x"]);
+      expect(answer.removed.map((r) => r.reason.code)).toEqual(["meter-exhausted"]);
+      expect(answer.pin).toEqual({
+        label: "model-a@harness-x",
+        reason: "meter-exhausted",
+        used: false,
+      });
       expect(answer.warnings.map((w) => w.code)).toContain("availability-exhausted-all");
-      expect(answer.warnings.map((w) => w.code)).not.toContain("pin-unused");
+      const pinWarning = answer.warnings.find((w) => w.code === "pin-unused");
+      expect(pinWarning).toBeDefined();
+      expect(pinWarning?.field).toBe("$.pin");
+      expect(pinWarning?.message).toContain("model-a@harness-x");
+      expectActionable(pinWarning);
     });
   });
 });

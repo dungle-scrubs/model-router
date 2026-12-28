@@ -99,7 +99,7 @@ const REASON_EXHAUSTED = (
 const WARNING_EXHAUSTED_ALL: Coded = {
   code: "availability-exhausted-all",
   fix: "Top at least one meter's quota back up so a route can run.",
-  message: "exhaustion would remove every route; none was removed and each carries exhausted",
+  message: "exhaustion removed every route; no route can run",
 };
 
 /** Combine several entries on one meter into one effective state. The worst
@@ -291,10 +291,11 @@ function replaceMeterReasons<R extends { readonly reasons?: readonly Coded[] }>(
  * metered routes without a covering entry), which the function
  * preserves when no entry covers the route's meter.
  *
- * Exhaustion that would empty the route list is a special case: nothing
- * is removed, every route keeps `exhausted`, and the
- * `availability-exhausted-all` warning is added. The function never
- * throws; a malformed input shape degrades to a no-op the caller can
+ * Exhaustion removes a route even when it removes every route: the
+ * result's `removed` list then carries each removed route with its
+ * `meter-exhausted` reason, and the `availability-exhausted-all`
+ * warning says no route can run. The function never throws; a
+ * malformed input shape degrades to a no-op the caller can
  * observe in the result. Re-applying replaces a route's existing
  * meter reason with this call's one: only one meter reason per route
  * survives a walk, and other reasons (such as `floor-not-met`) are
@@ -380,24 +381,16 @@ export function applyAvailability<R extends { readonly label: string; readonly m
     if (decision.group !== "demoted") continue;
     finalize(decision);
   }
-  if (allExhausted) {
-    for (const decision of decisions) {
-      if (decision.group === "removed") finalize(decision);
-    }
-  } else {
-    for (const decision of decisions) {
-      if (decision.group === "removed") {
-        removedList.push({
-          label: decision.route.label,
-          reason:
-            decision.reason ?? REASON_EXHAUSTED(decision.route.meter ?? "", undefined, undefined),
-        });
-      }
-    }
+  for (const decision of decisions) {
+    if (decision.group !== "removed") continue;
+    removedList.push({
+      label: decision.route.label,
+      reason: decision.reason ?? REASON_EXHAUSTED(decision.route.meter ?? "", undefined, undefined),
+    });
   }
 
   return {
-    removed: allExhausted ? [] : removedList,
+    removed: removedList,
     routes: newRoutes,
     warnings,
   };

@@ -30,15 +30,19 @@ describe("availability edge contracts", () => {
     });
   });
 
-  test("an ok reading clears the reason left by all-exhausted", () => {
+  test("an exhausted reading removes the route and reports the meter-exhausted reason", () => {
     const once = applyAvailability(
       [{ label: "model-a@harness-x", meter: "meter-a" }],
       [{ meter: "meter-a", status: "exhausted" }],
     );
-    expect(once.routes[0]?.reasons?.map((r) => r.code)).toEqual(["meter-exhausted"]);
+    expect(once.routes).toEqual([]);
+    expect(once.removed.map((entry) => entry.label)).toEqual(["model-a@harness-x"]);
+    expect(once.removed.map((entry) => entry.reason.code)).toEqual(["meter-exhausted"]);
+    expect(once.warnings.map((warning) => warning.code)).toEqual(["availability-exhausted-all"]);
     const result = applyAvailability(once.routes, [{ meter: "meter-a", status: "ok" }]);
-    expect(result.routes[0]?.availability).toBe("ok");
-    expect(result.routes[0]?.reasons).toEqual([]);
+    expect(result.routes).toEqual([]);
+    expect(result.removed).toEqual([]);
+    expect(result.warnings).toEqual([]);
   });
 
   test.each([
@@ -67,8 +71,10 @@ describe("availability edge contracts", () => {
       ["exhausted", undefined, "meter-exhausted", 'the route\'s meter "meter-a" is exhausted'],
     ] as const) {
       const result = applyAvailability(routes, [{ meter: "meter-a", status, ...reading }], options);
-      expect(result.routes[0]?.reasons?.[0]).toMatchObject({ code, message: message + tail });
-      expectActionable(result.routes[0]?.reasons?.[0]);
+      const reason =
+        status === "exhausted" ? result.removed[0]?.reason : result.routes[0]?.reasons?.[0];
+      expect(reason).toMatchObject({ code, message: message + tail });
+      expectActionable(reason);
     }
   });
 

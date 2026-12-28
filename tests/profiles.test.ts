@@ -183,16 +183,20 @@ describe("profile membership", () => {
     expect(below.routes.every((route) => route.floor === "below")).toBe(true);
   });
 
-  test("exhausted-all retention counts only profile members", () => {
+  test("the exhausted-all warning counts only profile members", () => {
     const answer = ranked({ minimums: {}, profile: "budget", pin: A }, [
       { meter: "meter-a", status: "exhausted" },
     ]);
-    expect(labels(answer)).toEqual([A, C]);
-    expect(answer.routes.every((route) => route.availability === "exhausted")).toBe(true);
-    expect(answer.removed).toEqual([]);
-    expect(answer.pin?.used).toBe(true);
+    expect(labels(answer)).toEqual([]);
+    expect(answer.removed.map((route) => route.label)).toEqual([A, C]);
+    expect(answer.removed.map((route) => route.reason.code)).toEqual([
+      "meter-exhausted",
+      "meter-exhausted",
+    ]);
+    expect(answer.pin).toEqual({ label: A, reason: "meter-exhausted", used: false });
     expect(answer.query.profile).toBe("budget");
     expect(answer.warnings.map((warning) => warning.code)).toContain("availability-exhausted-all");
+    expect(answer.warnings.map((warning) => warning.code)).toContain("pin-unused");
   });
 
   test("the exhausted-pin early answer carries its profile", async () => {
@@ -366,7 +370,7 @@ describe("pins and policies stay inside the profile", () => {
     const answer = ranked({ minimums: {}, profile: "budget", pin: B, privacy: "secret" }, [
       { meter: "meter-a", status: "exhausted" },
     ]);
-    expect(labels(answer)).toEqual([A]);
+    expect(labels(answer)).toEqual([]);
     expect(answer.pin).toEqual({ label: B, reason: "pin-outside-profile", used: false });
     const warning = answer.warnings.find((item) => item.code === "pin-unused");
     expect(warning).toEqual({
@@ -376,7 +380,11 @@ describe("pins and policies stay inside the profile", () => {
       fix: 'Choose a pin inside profile "budget", or select another profile.',
     });
     expectActionable(warning);
-    expect(answer.removed.map((route) => route.label)).toEqual([C]);
+    expect(answer.removed.map((route) => route.label)).toEqual([C, A]);
+    expect(answer.removed.map((route) => route.reason.code)).toEqual([
+      "privacy-secret-not-eligible",
+      "meter-exhausted",
+    ]);
   });
 
   test("unknown pins and hard-limited member pins keep their existing reasons", () => {

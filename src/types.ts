@@ -203,7 +203,9 @@ export interface AvailabilityDocument {
 /** The result of `applyAvailability`: the reordered routes (with their
  * `availability` set and any reason appended), the routes removed by
  * `exhausted`, and warnings raised during the call (the
- * `availability-exhausted-all` case). The result routes carry the same shape the input routes carried, plus the `availability` and (when
+ * `availability-exhausted-all` case). Every exhausted route is removed
+ * and reported in `removed` with its `meter-exhausted` reason, including
+ * when exhaustion removes every route. The result routes carry the same shape the input routes carried, plus the `availability` and (when
  * present) the `reasons` fields the function filled in. */
 export interface AvailabilityResult<R extends { readonly label: string; readonly meter?: string }> {
   readonly removed: readonly { readonly label: string; readonly reason: Coded }[];

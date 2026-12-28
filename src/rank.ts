@@ -1098,8 +1098,9 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
       warnings.push(warn);
     }
     // Pin update: the pin label was removed by an exhausted entry.
-    // The all-exhausted case is the exception: nothing was removed, so the
-    // pin stays used. The warning field names `$.pin` per the contract.
+    // An exhausted route is removed even when exhaustion removes every
+    // route, so the pin report follows the removal either way. The
+    // warning field names `$.pin` per the contract.
     if (
       pinReport !== null &&
       pinReport.used === true &&
