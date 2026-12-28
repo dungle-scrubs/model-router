@@ -8,6 +8,7 @@ const WINDOW_FIELDS: readonly string[] = ["days", "from", "to"];
 const TIME = /^(?:([01]\d|2[0-3]):([0-5]\d)|24:00)$/;
 const MINUTE_MS = 60_000;
 const DAY_MINUTES = 1440;
+const DAY_MS = DAY_MINUTES * MINUTE_MS;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -153,26 +154,41 @@ export function validatePeaks(
   return peaks;
 }
 
-/** When the peak in force at `now` ends, or undefined off peak. A window
- * holds its first minute and not its last. Of overlapping windows the
- * latest end counts. */
-function peakEnd(entry: PeakEntry, now: Date): Date | undefined {
-  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const minute = (now.getTime() - midnight) / MINUTE_MS;
-  const day = DAYS[now.getUTCDay()];
+/** The latest end among the windows that hold `ms`, or undefined off peak.
+ * A window holds its first minute and not its last. */
+function windowEnd(entry: PeakEntry, ms: number): number | undefined {
+  const midnight = Math.floor(ms / DAY_MS) * DAY_MS;
+  const day = DAYS[new Date(ms).getUTCDay()];
   let end: number | undefined;
   for (const window of entry.windows) {
     if (day === undefined || !window.days.includes(day)) continue;
-    if (minute < window.from || minute >= window.to) continue;
-    end = Math.max(end ?? 0, window.to);
+    const to = midnight + window.to * MINUTE_MS;
+    if (ms < midnight + window.from * MINUTE_MS || ms >= to) continue;
+    end = Math.max(end ?? to, to);
   }
-  return end === undefined ? undefined : new Date(midnight + end * MINUTE_MS);
+  return end;
 }
 
-function peakReason(entry: PeakEntry, end: Date, keepsPlace: string | undefined): Coded {
-  const place = keepsPlace === undefined ? "" : `; the route keeps its place because ${keepsPlace}`;
+/** When usage stops counting for more, or undefined off peak. Windows that
+ * overlap or touch are one peak: a caller told to wait must not wake inside
+ * the next window. Windows that cover the whole week never end, so the walk
+ * stops after a week. */
+function peakEnd(entry: PeakEntry, now: Date): Date | undefined {
+  let end = windowEnd(entry, now.getTime());
+  if (end === undefined) return undefined;
+  const limit = now.getTime() + 7 * DAY_MS;
+  while (end < limit) {
+    const next = windowEnd(entry, end);
+    if (next === undefined) break;
+    end = next;
+  }
+  return new Date(end);
+}
+
+function peakReason(entry: PeakEntry, end: Date, exemption: string | undefined): Coded {
+  const place = exemption === undefined ? "" : `; the route is not moved back because ${exemption}`;
   return {
-    code: keepsPlace === undefined ? "route-peak" : "route-peak-kept",
+    code: exemption === undefined ? "route-peak" : "route-peak-kept",
     fix: "Wait until the peak ends if the work can wait.",
     message: `usage of the route counts ${entry.factor} times until ${end.toISOString()}${place}`,
   };
@@ -181,9 +197,9 @@ function peakReason(entry: PeakEntry, end: Date, keepsPlace: string | undefined)
 /**
  * Move each route at peak behind the routes that are as suitable and not at
  * peak. A route below a floor never passes one that clears it, whatever the
- * hour. The pin keeps its place because the caller chose it, and a route on
- * a spend-to-zero meter keeps its place because its quota is there to spend.
- * Both still carry a reason. Order is otherwise unchanged.
+ * hour. The pin stays first because the caller chose it, and a route on a
+ * spend-to-zero meter ranks as if off peak because its quota is there to
+ * spend. Both still carry a reason. Order is otherwise unchanged.
  */
 export function applyPeaks(
   routes: readonly AnswerRoute[],
@@ -202,14 +218,14 @@ export function applyPeaks(
     let placed = route;
     let demoted = false;
     if (entry !== undefined && end !== undefined) {
-      const keepsPlace =
+      const exemption =
         route.placedBy === "pin"
           ? "the query pins it"
           : route.meter !== undefined && spendToZero.includes(route.meter)
             ? "its meter is spend-to-zero"
             : undefined;
-      demoted = keepsPlace === undefined;
-      placed = { ...route, reasons: [...route.reasons, peakReason(entry, end, keepsPlace)] };
+      demoted = exemption === undefined;
+      placed = { ...route, reasons: [...route.reasons, peakReason(entry, end, exemption)] };
     }
     if (route.placedBy === "pin") first.push(placed);
     else if (route.floor === "below") (demoted ? belowPeak : below).push(placed);

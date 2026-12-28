@@ -109,7 +109,7 @@ Some providers count usage for more at busy times. List those hours in the regis
 }
 ```
 
-Inside a window, the route moves behind the other routes that suit the task, and its `route-peak` reason says when the peak ends, so work that can wait knows how long. A pinned route keeps its place.
+Inside a window, the route moves behind the other routes that suit the task, and its `route-peak` reason says when the peak ends, so work that can wait knows how long. A pinned route stays first.
 
 ### Limit a job to a set of routes
 
@@ -169,8 +169,8 @@ Together, the three packages route each job to a model and harness automatically
 3. A `pin` in the query goes first if it survived. Then come the routes of a matching policy: your own fixed order for a task and stakes, such as "plan on Opus, then GPT".
 4. The remaining routes that meet every floor follow, cheapest first. With `prefer: "speed"`, the fastest come first instead. Routes below a floor come last.
 5. Each route gets an effort: the policy's, else the query's, else the task's, else `effort.default`. The model's fixed or maximum effort and `effort.ceiling` can lower it, with a warning.
-6. With an availability reading, `exhausted` routes are removed and `projected` ones move below the healthy routes.
-7. A route inside its peak hours moves behind the others that suit the task as well. It stays above routes below a floor and routes `projected` to run out.
+6. A route inside its peak hours moves behind the others that suit the task as well. If it meets every floor, it stays above the routes that do not.
+7. With an availability reading, `exhausted` routes are removed and `projected` ones move below the healthy routes.
 
 The same registry, query, reading and time always give the same answer.
 

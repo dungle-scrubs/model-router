@@ -1032,7 +1032,7 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
     routes.splice(
       0,
       routes.length,
-      ...applyPeaks(routes, sections.peaks, options.now, spendToZero),
+      ...applyPeaks(routes, sections.peaks ?? {}, options.now, spendToZero),
     );
   }
 

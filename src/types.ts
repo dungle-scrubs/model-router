@@ -295,8 +295,8 @@ export interface PeakEntry {
 
 /** The router section shape from the registry file, after validation. */
 export interface RouterSections {
-  /** Keyed by route label. */
-  readonly peaks: Readonly<Record<string, PeakEntry>>;
+  /** Keyed by route label. Validation always sets it. */
+  readonly peaks?: Readonly<Record<string, PeakEntry>>;
   readonly policies: Readonly<Record<string, PolicyEntry>>;
   readonly questions: Readonly<Record<string, string>>;
   readonly rank: readonly string[];

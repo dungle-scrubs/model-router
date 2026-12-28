@@ -108,7 +108,20 @@ describe("ranking at peak", () => {
     ]);
   });
 
-  test("a pin and a spend-to-zero meter keep their place and say why", async () => {
+  test("the group below the floor has its own order", async () => {
+    const value = registry({ "d@test": goPeak });
+    const models = { ...value.models, e: { ...value.models.d } };
+    expect(order(await answerFor({ ...value, models }, { now: offPeak }))).toBe("abcde");
+    expect(order(await answerFor({ ...value, models }, { now: peak }))).toBe("abced");
+  });
+
+  test("a spend-to-zero route ranks as if off peak beside one that is moved back", async () => {
+    const peaks = { "a@test": goPeak, "b@test": goPeak };
+    const value = registry(peaks, { a: {}, b: { spendToZero: true } });
+    expect(order(await answerFor(value, { now: peak }))).toBe("bcad");
+  });
+
+  test("a pin and a spend-to-zero meter are not moved back and say why", async () => {
     const value = registry({ "c@test": goPeak });
     const pinned = await answerFor(value, { now: peak }, { pin: "c@test" });
     expect(order(pinned)).toBe("cabd");
@@ -157,16 +170,50 @@ describe("window edges, in UTC", () => {
     expect(order(answer)).toBe(atPeak ? "bcad" : "abcd");
   });
 
-  test("24:00 ends at the next midnight, and the latest overlapping end counts", async () => {
-    const windows = [
-      { days: ["mon"], from: "20:00", to: "24:00" },
-      { days: ["mon"], from: "19:00", to: "21:00" },
-    ];
+  const all = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  const ends: [string, [string[], string, string][], string, string][] = [
+    ["24:00 is the next midnight", [[["mon"], "20:00", "24:00"]], "23:00", "2026-12-29T00:00"],
+    [
+      "windows either side of midnight are one peak",
+      [
+        [["mon"], "22:00", "24:00"],
+        [["tue"], "00:00", "02:00"],
+      ],
+      "23:00",
+      "2026-12-29T02:00",
+    ],
+    [
+      "a window that starts later extends the peak",
+      [
+        [["mon"], "08:00", "10:00"],
+        [["mon"], "06:00", "09:00"],
+      ],
+      "07:00",
+      "2026-12-28T10:00",
+    ],
+    [
+      "a gap ends the peak",
+      [
+        [["mon"], "06:00", "09:00"],
+        [["mon"], "09:01", "10:00"],
+      ],
+      "07:00",
+      "2026-12-28T09:00",
+    ],
+    [
+      "a peak that never ends stops at a week",
+      [[all, "00:00", "24:00"]],
+      "00:00",
+      "2027-01-04T00:00",
+    ],
+  ];
+  test.each(ends)("%s", async (_name, rows, time, end) => {
+    const windows = rows.map(([days, from, to]) => ({ days, from, to }));
     const answer = await answerFor(registry({ "a@test": { factor: 1.5, windows } }), {
-      now: new Date("2026-12-28T20:30:00Z"),
+      now: new Date(`2026-12-28T${time}:00Z`),
     });
     expect(answer.routes[2]?.reasons[0]?.message).toBe(
-      "usage of the route counts 1.5 times until 2026-12-29T00:00:00.000Z",
+      `usage of the route counts 1.5 times until ${end}:00.000Z`,
     );
   });
 });
