@@ -163,6 +163,25 @@ At most one policy applies to a query. A policy is a candidate when its `task` i
 
 The policy's routes come before the ranked routes, in written order, with `placedBy: "policy"`, `policy` naming the policy and `floor: "skipped"`. No route appears twice. A policy route that a hard limit removed stays in `removed` with its hard-limit reason, and a `policy-route-removed` warning names the policy.
 
+## Peak hours
+
+The registry's optional top-level `peaks` section maps a route label to the hours when usage of that route counts for more:
+
+```json
+{ "peaks": { "model-a@harness-x": { "factor": 2, "windows": [{ "days": ["mon", "fri"], "from": "22:00", "to": "24:00" }] } } }
+```
+
+| Field | Rule |
+|---|---|
+| `factor` | REQUIRED; a number above 1, how many times usage counts inside a window |
+| `windows` | REQUIRED; a non-empty array |
+| `windows[].days` | REQUIRED; a non-empty array of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`, as UTC weekdays |
+| `windows[].from`, `windows[].to` | REQUIRED; `HH:MM` in UTC, `to` later than `from`; `to` can be `24:00`. The window holds `from` and not `to`. Write a window that crosses midnight as two |
+
+The label must be declared by a route, and an unknown key is refused. The section sits beside `router`, not inside it: a router older than this section ignores it and keeps working.
+
+The CLI reads the hours against its own clock. The library applies them only when `rank` receives `now`, a `Date`; without it, peak hours change nothing. Step 10 of [The ranking](#the-ranking) says where a route at peak goes. `factor` does not weigh in the order; it appears in the reason.
+
 ## `config.json`
 
 The router reads its `config.json` for `effort.ceiling`, `effort.default`, the `describe` group, and the optional `availability` source. The path order is `--config <path>`, `MODEL_ROUTER_CONFIG`, then `$XDG_CONFIG_HOME/model-router/config.json`. When no file is at the XDG path, every default applies and no warning is added. An explicit path that does not exist, or an invalid file, is `config-invalid`. Every key is OPTIONAL, and the schema is closed: an unknown key is `config-invalid`; `$schema` is allowed for editor support. A default above the ceiling is `config-invalid`. The file holds no registry path and no Jev key; the key comes from `TYPESAFE_API_KEY`.
@@ -252,12 +271,13 @@ Criteria stay text in this client: an image as a Choice option, a Score level or
 
    Each availability entry in format 1 can include a finite `spendPriority` between -100 and 100 inclusive. The router ignores an invalid priority and keeps the status. A meter contributes its lowest priority only if every unexpired reading has status `ok` and a valid priority.
 9. Resolve effort for each route. The requested level is the policy route's `effort` when stated, else the query's, else the task's, else `effort.default`. The model's `fixedEffort` replaces, `maxEffort` caps (with a warning), and `effort.ceiling` caps last (with a warning).
-10. Apply availability. The engine calls `applyAvailability` on the full ordered list, after the pin and the policy have placed their routes. `availability` carries entries the caller has gathered; the engine skips entries whose meter is not in the registry's `meters` section (with a `meter-undeclared` warning), then runs the rule. The caller drops expired entries with `dropExpired` before passing them in: `rank` itself does not read the clock. Routes marked `exhausted` move to `removed`; routes marked `projected` move below every healthy route unless the route's meter is `spendToZero: true` in the registry, in which case the route keeps its place. A re-applying call replaces the route's existing `meter-projected`, `meter-projected-spend-to-zero` and `meter-exhausted` reasons with this call's reason. When every route would be removed, none is: each stays with `exhausted`, and the `availability-exhausted-all` warning is added. The engine emits `meter-no-reading` once per meter the routes use with no covering entry, whenever `availability` is passed (an empty array included).
-11. Build the answer: `contract`, `routerVersion`, `registryDigest`, the query as applied, `pin`, the ordered `routes`, `removed`, `warnings`, `availabilityNote` (set by the CLI from a failed availability source), `describe: null` (the describe block arrives only through the describe step, which the CLI merges).
+10. Apply peak hours, when `now` is given. A route inside one of its peak windows moves behind every route in its group that is not: routes that clear the floors or that a policy placed are one group, and routes below a floor are the other, so a route at peak stays above every route below a floor. The order is otherwise unchanged. A route at peak carries a `route-peak` reason whose message holds the factor and the end of the window as an ISO time. A pinned route, and a route whose meter is `spendToZero: true`, keep their place and carry `route-peak-kept` instead.
+11. Apply availability. The engine calls `applyAvailability` on the full ordered list, after the pin and the policy have placed their routes. `availability` carries entries the caller has gathered; the engine skips entries whose meter is not in the registry's `meters` section (with a `meter-undeclared` warning), then runs the rule. The caller drops expired entries with `dropExpired` before passing them in: `rank` itself does not read the clock. Routes marked `exhausted` move to `removed`; routes marked `projected` move below every healthy route unless the route's meter is `spendToZero: true` in the registry, in which case the route keeps its place. A re-applying call replaces the route's existing `meter-projected`, `meter-projected-spend-to-zero` and `meter-exhausted` reasons with this call's reason. When every route would be removed, none is: each stays with `exhausted`, and the `availability-exhausted-all` warning is added. The engine emits `meter-no-reading` once per meter the routes use with no covering entry, whenever `availability` is passed (an empty array included).
+12. Build the answer: `contract`, `routerVersion`, `registryDigest`, the query as applied, `pin`, the ordered `routes`, `removed`, `warnings`, `availabilityNote` (set by the CLI from a failed availability source), `describe: null` (the describe block arrives only through the describe step, which the CLI merges).
 
 Each answer route carries `label`, `model`, `harness`, `modelId`, `provider` (when set), `effort` (when a level is known), `hosted`, `family`, `meter` (when set), `placedBy` (`"pin"`, `"policy"` or `"rank"`), `policy` (the policy's name, only when `placedBy` is `"policy"`), `floor` (`"clears"`, `"below"` or `"skipped"`), `availability` (`ok`, `projected`, `exhausted`, `unknown`, or `unmetered`) and `reasons`. A projected route carries a `meter-projected` reason; a projected route on a spend-to-zero meter keeps its place and carries `meter-projected-spend-to-zero`. Routes below a floor carry one `floor-not-met` reason per failed floor.
 
-The same registry and the same query always give the same answer.
+The same registry, query, availability and `now` always give the same answer.
 
 ## Codes this package chose
 
@@ -295,6 +315,8 @@ The RFC names the error codes and the profile-specific warning and pin reason co
 | `harness-not-allowed-by-query` | removed reasons | the query lists `harnesses` and the route's harness is not among them |
 | `needs-not-satisfied` | removed reasons | the route lacks a needed capability |
 | `floor-not-met` | route reasons | the model's rating is below a floor, or absent |
+| `route-peak` | route reasons | the route is inside its peak hours; it is placed behind the other suitable routes |
+| `route-peak-kept` | route reasons | the route is inside its peak hours; it keeps its place because it is pinned or its meter is `spendToZero` |
 | `meter-exhausted` | removed reasons | the route's meter was `exhausted`; the route is removed |
 | `meter-projected` | route reasons | the route's meter was `projected`; the route is demoted below the healthy routes |
 | `meter-projected-spend-to-zero` | route reasons | the route's meter was `projected`, but the meter is `spendToZero: true`; the route keeps its place |
@@ -360,6 +382,16 @@ A `registry-sections-invalid` error carries one problem per finding in `problems
 | `policy-since-not-string` | a `policy` entry's `since` is not a string |
 | `policy-field-unknown` | a `policy` entry carries a field other than the policy fields |
 | `policy-tie` | two policy entries match the same query at the same level |
+| `peaks-section-not-object` | the `peaks` section is not an object |
+| `peaks-route-unknown` | a `peaks` key names a label the registry does not declare |
+| `peaks-entry-not-object` | a `peaks` entry is not an object |
+| `peaks-field-unknown` | a `peaks` entry has a field other than `factor` and `windows` |
+| `peaks-factor-invalid` | a `peaks` entry's `factor` is not a number above 1 |
+| `peaks-windows-invalid` | a `peaks` entry's `windows` is not a non-empty array |
+| `peaks-window-not-object` | a peak window is not an object |
+| `peaks-window-field-unknown` | a peak window has a field other than `days`, `from` and `to` |
+| `peaks-window-days-invalid` | a peak window's `days` is not a non-empty array of weekdays |
+| `peaks-window-times-invalid` | a peak window's `from` or `to` is not `HH:MM`, or `to` is not later than `from` |
 
 ## Config problem codes
 
@@ -467,10 +499,12 @@ await askJev({ photo }, { blurry: { type: "noul", instructions: "Is `photo` too 
 // gathers entries (and runs dropExpired) before ranking; the engine
 // filters entries whose meter is not in the registry and applies the
 // rule. `rank` never reads the clock: a caller that wants stale entries
-// dropped runs `dropExpired` first.
+// dropped runs `dropExpired` first, and one that wants the registry's peak
+// hours applied passes `now`.
 const ranked = rank(query, {
   registry: "registry.json",
   availability: dropExpired(reading.entries, new Date()),
+  now: new Date(),
 });
 
 // graybox and delegate can re-rank a list of routes they already hold,

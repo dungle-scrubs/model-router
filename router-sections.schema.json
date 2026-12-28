@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dungle-scrubs.github.io/model-router/router-sections.schema.json",
   "title": "model-router router sections, contract version 1",
-  "description": "The router, tasks and policy sections as validated by model-router. Router is required. Other registry fields are allowed here and owned by model-registry registry.schema.json. Cross-references, model-specific effort limits, duplicate route labels and policy ties remain engine checks.",
+  "description": "The router, tasks, policy and peaks sections as validated by model-router. Router is required. Other registry fields are allowed here and owned by model-registry registry.schema.json. Cross-references, model-specific effort limits, duplicate route labels and policy ties remain engine checks.",
   "type": "object",
   "properties": {
     "router": {
@@ -41,11 +41,58 @@
       "additionalProperties": {
         "$ref": "#/$defs/policy"
       }
+    },
+    "peaks": {
+      "type": "object",
+      "description": "Peak hours. The keys are route labels, each declared by a route in the registry; the values follow the `peak` shape. Every time is UTC.",
+      "additionalProperties": {
+        "$ref": "#/$defs/peak"
+      }
     }
   },
   "required": ["router"],
   "additionalProperties": true,
   "$defs": {
+    "peak": {
+      "type": "object",
+      "description": "The hours when usage of one route counts for more.",
+      "properties": {
+        "factor": {
+          "type": "number",
+          "exclusiveMinimum": 1,
+          "description": "How many times usage counts inside a window, such as 2."
+        },
+        "windows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "One window on each named UTC weekday, from `from` up to but not including `to`. `to` must be later than `from`, which remains an engine check. A window that crosses midnight is written as two.",
+            "properties": {
+              "days": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                }
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
+              }
+            },
+            "required": ["days", "from", "to"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["factor", "windows"],
+      "additionalProperties": false
+    },
     "task": {
       "type": "object",
       "description": "One named work need. `description`, `minimums` and `rank` are REQUIRED. `needs` and `effort` are OPTIONAL.",

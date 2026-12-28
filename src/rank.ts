@@ -18,6 +18,7 @@ import {
   validateConfigObjectInput,
 } from "./config.js";
 import { RouterError } from "./error.js";
+import { applyPeaks } from "./peaks.js";
 import { applyQueryDefaults, parseQuery } from "./query.js";
 import { validateRouterSections } from "./sections.js";
 import type {
@@ -1024,6 +1025,17 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
   }
   routes.push(...policyPlaced, ...clearingRoutes, ...belowRoutes);
 
+  const spendToZero = collectSpendToZeroMeters(loaded);
+  // Peak hours come before availability, so a route projected to run out
+  // still lands below a route that only costs more right now.
+  if (options.now !== undefined) {
+    routes.splice(
+      0,
+      routes.length,
+      ...applyPeaks(routes, sections.peaks, options.now, spendToZero),
+    );
+  }
+
   // Apply the availability rule after the pin and the policy have placed
   // their routes. The function reads only `label` and `meter`, so the
   // order is preserved for any route whose meter has no covering entry.
@@ -1076,7 +1088,6 @@ export function rank(query: unknown, options: RankOptions = {}): Answer {
         }
       }
     }
-    const spendToZero = collectSpendToZeroMeters(loaded);
     const result = applyAvailability(routes, filtered, { spendToZero });
     routes.length = 0;
     routes.push(...result.routes);

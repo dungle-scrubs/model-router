@@ -222,10 +222,12 @@ export interface AvailabilityResult<R extends { readonly label: string; readonly
  * library reads the spend-to-zero meter names from the registry, so
  * nothing about the spend-to-zero list is taken from the option. The
  * library never reads the clock: a caller that wants stale entries
- * dropped must run `dropExpired` first. */
+ * dropped must run `dropExpired` first, and one that wants the registry's
+ * peak hours applied passes `now`. Without `now`, peak hours are ignored. */
 export interface RankOptions {
   readonly availability?: readonly AvailabilityEntry[];
   readonly config?: string | RouterConfigInput;
+  readonly now?: Date;
   readonly registry?: string | LoadedRegistry;
 }
 
@@ -275,8 +277,26 @@ export interface TaskSummary {
   readonly name: string;
 }
 
+export type PeakDay = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+/** Peak hours on the named UTC weekdays, as minutes after 00:00 UTC. `from`
+ * is inside the window and `to` is outside it. */
+export interface PeakWindow {
+  readonly days: readonly PeakDay[];
+  readonly from: number;
+  readonly to: number;
+}
+
+/** When a route's usage counts for more, and how many times more. */
+export interface PeakEntry {
+  readonly factor: number;
+  readonly windows: readonly PeakWindow[];
+}
+
 /** The router section shape from the registry file, after validation. */
 export interface RouterSections {
+  /** Keyed by route label. */
+  readonly peaks: Readonly<Record<string, PeakEntry>>;
   readonly policies: Readonly<Record<string, PolicyEntry>>;
   readonly questions: Readonly<Record<string, string>>;
   readonly rank: readonly string[];

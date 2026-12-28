@@ -1,6 +1,7 @@
 import type { LoadedRegistry } from "@dungle-scrubs/model-registry";
 import { EFFORT_LADDER } from "@dungle-scrubs/model-registry";
 import { RouterError } from "./error.js";
+import { validatePeaks } from "./peaks.js";
 import type {
   PolicyEntry,
   PolicyRoute,
@@ -36,7 +37,7 @@ const STAKES_VALUES: readonly string[] = ["low", "normal", "high"];
  * Read and validate the router's section of the registry file. The loader
  * passes it through untouched in `loaded.sections`; this module is the one
  * place that knows its shape. Returns the validated `rank` list, plus the
- * tasks and policy maps; throws a RouterError with
+ * tasks, policy and peaks maps; throws a RouterError with
  * `registry-sections-invalid` on any problem.
  */
 export function validateRouterSections(loaded: LoadedRegistry): RouterSections {
@@ -152,13 +153,14 @@ export function validateRouterSections(loaded: LoadedRegistry): RouterSections {
 
   const policySection = loaded.sections.policy;
   const policiesMap = validatePolicy(policySection, loaded, tasksMap, problems);
+  const peaks = validatePeaks(loaded.sections.peaks, loaded, problems);
 
   if (problems.length > 0) {
     const [first, ...rest] = problems as [RouterProblem, ...RouterProblem[]];
     throw sectionsError(first, rest);
   }
 
-  return { policies: policiesMap, questions: questionsMap, rank, tasks: tasksMap };
+  return { peaks, policies: policiesMap, questions: questionsMap, rank, tasks: tasksMap };
 }
 
 type TasksMap = RouterSections["tasks"];
