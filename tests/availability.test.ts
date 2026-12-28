@@ -118,7 +118,7 @@ describe("applyAvailability in isolation", () => {
     expectActionable(result.removed[0]?.reason);
   });
 
-  test("the all-exhausted case keeps every route as exhausted with a warning", () => {
+  test("the all-exhausted case removes every route and reports each one", () => {
     const three: readonly Route[] = [
       { availability: "unknown", label: "a", meter: "meter-a" },
       { availability: "unknown", label: "b", meter: "meter-b" },
@@ -127,13 +127,16 @@ describe("applyAvailability in isolation", () => {
       { meter: "meter-a", status: "exhausted" },
       { meter: "meter-b", status: "exhausted" },
     ]);
-    expect(result.routes.map((r) => r.label)).toEqual(["a", "b"]);
-    expect(result.routes.every((r) => r.availability === "exhausted")).toBe(true);
-    expect(result.removed).toEqual([]);
+    expect(result.routes).toEqual([]);
+    expect(result.removed.map((r) => r.label)).toEqual(["a", "b"]);
+    expect(result.removed.map((r) => r.reason.code)).toEqual([
+      "meter-exhausted",
+      "meter-exhausted",
+    ]);
+    expect(result.removed[0]?.reason.message).toBe('the route\'s meter "meter-a" is exhausted');
+    expect(result.removed[1]?.reason.message).toBe('the route\'s meter "meter-b" is exhausted');
     expect(result.warnings.map((w) => w.code)).toEqual(["availability-exhausted-all"]);
-    expect(result.warnings[0]?.message).toBe(
-      "exhaustion would remove every route; none was removed and each carries exhausted",
-    );
+    expect(result.warnings[0]?.message).toBe("exhaustion removed every route; no route can run");
     expectActionable(result.warnings[0]);
   });
 
@@ -1117,7 +1120,7 @@ describe("rank with the availability option", () => {
     });
   });
 
-  test("the all-exhausted case warns availability-exhausted-all and keeps every route", async () => {
+  test("the all-exhausted case removes every route and warns availability-exhausted-all", async () => {
     await withTempDir(async (dir) => {
       const path = writeJson(dir, "registry.json", {
         format: 1,
@@ -1142,10 +1145,10 @@ describe("rank with the availability option", () => {
         },
       );
       expectValidAnswer(answer);
-      expect(answer.routes.find((r) => r.label === "model-a@harness-x")).toBeDefined();
-      expect(answer.routes.find((r) => r.label === "model-a@harness-x")?.availability).toBe(
-        "exhausted",
-      );
+      expect(answer.routes).toEqual([]);
+      expect(answer.removed.map((r) => r.label)).toEqual(["model-a@harness-x"]);
+      expect(answer.removed.map((r) => r.reason.code)).toEqual(["meter-exhausted"]);
+      expect(answer.removed[0]?.reason.message).toContain("exhausted");
       expect(answer.warnings.map((w) => w.code)).toContain("availability-exhausted-all");
     });
   });

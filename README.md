@@ -89,7 +89,7 @@ $ model-router '{"task":"implement"}' --availability | jq -c '.routes[:3][] | {l
 {"label":"muse-spark-1.3-contributor@pi/meta","availability":"unknown"}
 ```
 
-A route whose quota is `projected` to run out moves below the healthy routes. `mimo-v2.6-pro@pi/opencode-go`, third in the first example, moved down this way. An `exhausted` route is removed. `--availability-file <path>` reads a saved reading instead of running the command.
+A route whose quota is `projected` to run out moves below the healthy routes. `mimo-v2.6-pro@pi/opencode-go`, third in the first example, moved down this way. An `exhausted` route is removed, and each removed route lands in `removed` with its reason. When every route is exhausted the answer holds no route, carries an `availability-exhausted-all` warning, and model-router exits 3. `--availability-file <path>` reads a saved reading instead of running the command.
 
 ### Avoid a provider's peak hours
 
@@ -170,7 +170,7 @@ Together, the three packages route each job to a model and harness automatically
 4. The remaining routes that meet every floor follow, cheapest first. With `prefer: "speed"`, the fastest come first instead. Routes below a floor come last.
 5. Each route gets an effort: the policy's, else the query's, else the task's, else `effort.default`. The model's fixed or maximum effort and `effort.ceiling` can lower it, with a warning.
 6. A route inside its peak hours moves behind the others that suit the task as well. If it meets every floor, it stays above the routes that do not.
-7. With an availability reading, `exhausted` routes are removed and `projected` ones move below the healthy routes.
+7. With an availability reading, `exhausted` routes are removed (each one lands in `removed` with a `meter-exhausted` reason, even when every route is exhausted) and `projected` ones move below the healthy routes.
 
 The same registry, query, reading and time always give the same answer.
 

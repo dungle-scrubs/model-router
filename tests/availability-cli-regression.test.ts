@@ -366,3 +366,95 @@ describe("availability command result", () => {
     expect(load.entries).toEqual([{ meter: "meter-a", status: "ok" }]);
   });
 });
+
+describe("exhausted availability", () => {
+  async function exhaustedFixture(dir: string): Promise<{ registry: string; file: string }> {
+    const registry = writeJson(dir, "registry.json", {
+      format: 1,
+      ratings: { coding: "Code." },
+      router: { rank: ["coding"] },
+      meters: { "meter-a": {}, "meter-b": {} },
+      models: {
+        "model-a": {
+          family: "family-a",
+          ratings: { coding: 7 },
+          routes: [{ harness: "harness-x", modelId: "model-id-a", hosted: true, meter: "meter-a" }],
+        },
+        "model-b": {
+          family: "family-b",
+          ratings: { coding: 6 },
+          routes: [{ harness: "harness-y", modelId: "model-id-b", hosted: true, meter: "meter-b" }],
+        },
+      },
+    });
+    const file = writeJson(dir, "avail.json", {
+      format: 1,
+      generatedAt: new Date().toISOString(),
+      entries: [
+        { meter: "meter-a", status: "exhausted" },
+        { meter: "meter-b", status: "exhausted" },
+      ],
+    });
+    return { registry, file };
+  }
+
+  test("the CLI exits 3 and reports every exhausted route as removed", async () => {
+    await withTempDir(async (dir) => {
+      const { registry, file } = await exhaustedFixture(dir);
+      const result = runBuiltCli([QUERY, "--registry", registry, "--availability-file", file]);
+      expect(result.exitCode).toBe(3);
+      expect(result.stderr).toBe("");
+      const answer = JSON.parse(result.stdout) as {
+        removed: { label: string; reason: { code: string } }[];
+        routes: unknown[];
+        warnings: { code: string; message: string; fix?: string }[];
+      };
+      expectValidAnswer(answer);
+      expect(answer.routes).toEqual([]);
+      expect(answer.removed.map((entry) => entry.label).sort()).toEqual([
+        "model-a@harness-x",
+        "model-b@harness-y",
+      ]);
+      for (const entry of answer.removed) {
+        expect(entry.reason.code).toBe("meter-exhausted");
+      }
+      const warning = answer.warnings.find((entry) => entry.code === "availability-exhausted-all");
+      expect(warning).toBeDefined();
+      expect(warning?.message).toBe("exhaustion removed every route; no route can run");
+      expectActionable(warning);
+    });
+  });
+
+  test("the CLI exits 3 with the all-exhausted pin reported unused", async () => {
+    await withTempDir(async (dir) => {
+      const { registry, file } = await exhaustedFixture(dir);
+      const result = await run([
+        '{"minimums":{"coding":5},"pin":"model-a@harness-x"}',
+        "--registry",
+        registry,
+        "--availability-file",
+        file,
+      ]);
+      expect(result.exitCode).toBe(3);
+      expect(result.stderr).toBe("");
+      const answer = JSON.parse(result.stdout) as {
+        pin: { label: string; reason: string; used: boolean } | null;
+        removed: { label: string }[];
+        routes: unknown[];
+        warnings: { code: string; field?: string; message: string }[];
+      };
+      expectValidAnswer(answer);
+      const routed = answer;
+      expect(routed.routes).toEqual([]);
+      expect(routed.removed.map((entry) => entry.label)).toContain("model-a@harness-x");
+      expect(routed.pin).toEqual({
+        label: "model-a@harness-x",
+        reason: "meter-exhausted",
+        used: false,
+      });
+      const pinWarning = routed.warnings.find((entry) => entry.code === "pin-unused");
+      expect(pinWarning).toBeDefined();
+      expect(pinWarning?.field).toBe("$.pin");
+    });
+  });
+});
