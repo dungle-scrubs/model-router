@@ -67,7 +67,7 @@
           "minItems": 1,
           "items": {
             "type": "object",
-            "description": "One window on each named UTC weekday, from `from` up to but not including `to`. `to` must be later than `from`, which remains an engine check. A window that crosses midnight is written as two.",
+            "description": "One window on each named UTC weekday, from `from` up to but not including `to`. `to` must be later than `from`, which remains an engine check, as does leaving some of the week outside the windows. A window that crosses midnight is written as two.",
             "properties": {
               "days": {
                 "type": "array",

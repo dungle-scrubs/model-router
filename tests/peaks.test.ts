@@ -12,6 +12,7 @@ import {
 } from "./helpers.js";
 
 const weekdays = ["mon", "tue", "wed", "thu", "fri"];
+const all = [...weekdays, "sat", "sun"];
 const goPeak = {
   factor: 2,
   windows: [
@@ -98,8 +99,8 @@ describe("ranking at peak", () => {
   });
 
   test("a route that clears the floor stays above one that does not", async () => {
-    const all = { "a@test": goPeak, "b@test": goPeak, "c@test": goPeak };
-    expect(order(await answerFor(registry(all), { now: peak }))).toBe("abcd");
+    const three = { "a@test": goPeak, "b@test": goPeak, "c@test": goPeak };
+    expect(order(await answerFor(registry(three), { now: peak }))).toBe("abcd");
     const below = await answerFor(registry({ "d@test": goPeak }), { now: peak });
     expect(order(below)).toBe("abcd");
     expect(below.routes[3]?.reasons.map((reason) => reason.code)).toEqual([
@@ -170,7 +171,6 @@ describe("window edges, in UTC", () => {
     expect(order(answer)).toBe(atPeak ? "bcad" : "abcd");
   });
 
-  const all = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   const ends: [string, [string[], string, string][], string, string][] = [
     ["24:00 is the next midnight", [[["mon"], "20:00", "24:00"]], "23:00", "2026-12-29T00:00"],
     [
@@ -201,10 +201,13 @@ describe("window edges, in UTC", () => {
       "2026-12-28T09:00",
     ],
     [
-      "a peak that never ends stops at a week",
-      [[all, "00:00", "24:00"]],
+      "all week but the last minute",
+      [
+        [all.filter((day) => day !== "sun"), "00:00", "24:00"],
+        [["sun"], "00:00", "23:59"],
+      ],
       "00:00",
-      "2027-01-04T00:00",
+      "2027-01-03T23:59",
     ],
   ];
   test.each(ends)("%s", async (_name, rows, time, end) => {
@@ -231,6 +234,17 @@ describe("validation", () => {
     ["factor as text", entry({ factor: "2" }), "peaks-factor-invalid"],
     ["no windows", entry({ windows: [] }), "peaks-windows-invalid"],
     ["windows missing", { "a@test": { factor: 2 } }, "peaks-windows-invalid"],
+    ["whole week", windowOf({ days: all, from: "00:00", to: "24:00" }), "peaks-windows-never-end"],
+    [
+      "whole week in pieces",
+      entry({
+        windows: [
+          { days: all, from: "11:00", to: "24:00" },
+          { days: all, from: "00:00", to: "12:00" },
+        ],
+      }),
+      "peaks-windows-never-end",
+    ],
     ["window", entry({ windows: ["01:00"] }), "peaks-window-not-object"],
     ["window field", windowOf({ zone: "UTC" }), "peaks-window-field-unknown"],
     ["no days", windowOf({ days: [] }), "peaks-window-days-invalid"],

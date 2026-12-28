@@ -174,7 +174,7 @@ The registry's optional top-level `peaks` section maps a route label to the hour
 | Field | Rule |
 |---|---|
 | `factor` | REQUIRED; a number above 1, how many times usage counts inside a window |
-| `windows` | REQUIRED; a non-empty array |
+| `windows` | REQUIRED; a non-empty array that leaves some of the week outside |
 | `windows[].days` | REQUIRED; a non-empty array of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`, as UTC weekdays |
 | `windows[].from`, `windows[].to` | REQUIRED; `HH:MM` in UTC, `to` later than `from`; `to` can be `24:00`. The window holds `from` and not `to`. Write a window that crosses midnight as two |
 
@@ -388,6 +388,7 @@ A `registry-sections-invalid` error carries one problem per finding in `problems
 | `peaks-field-unknown` | a `peaks` entry has a field other than `factor` and `windows` |
 | `peaks-factor-invalid` | a `peaks` entry's `factor` is not a number above 1 |
 | `peaks-windows-invalid` | a `peaks` entry's `windows` is not a non-empty array |
+| `peaks-windows-never-end` | a `peaks` entry's windows cover the whole week |
 | `peaks-window-not-object` | a peak window is not an object |
 | `peaks-window-field-unknown` | a peak window has a field other than `days`, `from` and `to` |
 | `peaks-window-days-invalid` | a peak window's `days` is not a non-empty array of weekdays |

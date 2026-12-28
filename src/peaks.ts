@@ -149,7 +149,16 @@ export function validatePeaks(
       const parsed = validateWindow(window, label, `${field}["windows"][${index}]`, problems);
       if (parsed !== undefined) windows.push(parsed);
     });
-    if (factorValid) peaks[label] = { factor, windows };
+    if (!factorValid) continue;
+    peaks[label] = { factor, windows };
+    if (peakEnd(peaks[label], 0) === Number.POSITIVE_INFINITY) {
+      problems.push({
+        code: "peaks-windows-never-end",
+        field: `${field}["windows"]`,
+        message: `the peak windows of "${label}" cover the whole week, so the peak never ends`,
+        fix: `Leave a time outside the windows of "${label}", or remove its peak entry.`,
+      });
+    }
   }
   return peaks;
 }
@@ -169,28 +178,26 @@ function windowEnd(entry: PeakEntry, ms: number): number | undefined {
   return end;
 }
 
-/** When usage stops counting for more, or undefined off peak. Windows that
+/** When the peak that holds `ms` ends, or undefined off peak. Windows that
  * overlap or touch are one peak: a caller told to wait must not wake inside
- * the next window. Windows that cover the whole week never end, so the walk
- * stops after a week. */
-function peakEnd(entry: PeakEntry, now: Date): Date | undefined {
-  let end = windowEnd(entry, now.getTime());
-  if (end === undefined) return undefined;
-  const limit = now.getTime() + 7 * DAY_MS;
-  while (end < limit) {
-    const next = windowEnd(entry, end);
-    if (next === undefined) break;
+ * the next window. Infinity means the windows cover the whole week, which
+ * `validatePeaks` refuses. */
+function peakEnd(entry: PeakEntry, ms: number): number | undefined {
+  let end: number | undefined;
+  for (;;) {
+    const next = windowEnd(entry, end ?? ms);
+    if (next === undefined) return end;
+    if (next - ms >= 7 * DAY_MS) return Number.POSITIVE_INFINITY;
     end = next;
   }
-  return new Date(end);
 }
 
-function peakReason(entry: PeakEntry, end: Date, exemption: string | undefined): Coded {
+function peakReason(entry: PeakEntry, end: number, exemption: string | undefined): Coded {
   const place = exemption === undefined ? "" : `; the route is not moved back because ${exemption}`;
   return {
     code: exemption === undefined ? "route-peak" : "route-peak-kept",
     fix: "Wait until the peak ends if the work can wait.",
-    message: `usage of the route counts ${entry.factor} times until ${end.toISOString()}${place}`,
+    message: `usage of the route counts ${entry.factor} times until ${new Date(end).toISOString()}${place}`,
   };
 }
 
@@ -214,7 +221,7 @@ export function applyPeaks(
   const belowPeak: AnswerRoute[] = [];
   for (const route of routes) {
     const entry = peaks[route.label];
-    const end = entry === undefined ? undefined : peakEnd(entry, now);
+    const end = entry === undefined ? undefined : peakEnd(entry, now.getTime());
     let placed = route;
     let demoted = false;
     if (entry !== undefined && end !== undefined) {
