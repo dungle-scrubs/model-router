@@ -91,6 +91,26 @@ $ model-router '{"task":"implement"}' --availability | jq -c '.routes[:3][] | {l
 
 A route whose quota is `projected` to run out moves below the healthy routes. `mimo-v2.6-pro@pi/opencode-go`, third in the first example, moved down this way. An `exhausted` route is removed. `--availability-file <path>` reads a saved reading instead of running the command.
 
+### Avoid a provider's peak hours
+
+Some providers count usage for more at busy times. List those hours in the registry's `peaks` section, by route label and in UTC:
+
+```json
+{
+  "peaks": {
+    "deepseek-v4.1-flash@pi/opencode-go": {
+      "factor": 2,
+      "windows": [
+        { "days": ["mon", "tue", "wed", "thu", "fri"], "from": "01:00", "to": "04:00" },
+        { "days": ["mon", "tue", "wed", "thu", "fri"], "from": "06:00", "to": "10:00" }
+      ]
+    }
+  }
+}
+```
+
+Inside a window, the route moves behind the other routes that suit the task, and its `route-peak` reason says when the peak ends, so work that can wait knows how long. A pinned route stays first.
+
 ### Limit a job to a set of routes
 
 ```console
@@ -149,9 +169,10 @@ Together, the three packages route each job to a model and harness automatically
 3. A `pin` in the query goes first if it survived. Then come the routes of a matching policy: your own fixed order for a task and stakes, such as "plan on Opus, then GPT".
 4. The remaining routes that meet every floor follow, cheapest first. With `prefer: "speed"`, the fastest come first instead. Routes below a floor come last.
 5. Each route gets an effort: the policy's, else the query's, else the task's, else `effort.default`. The model's fixed or maximum effort and `effort.ceiling` can lower it, with a warning.
-6. With an availability reading, `exhausted` routes are removed and `projected` ones move below the healthy routes.
+6. A route inside its peak hours moves behind the others that suit the task as well. If it meets every floor, it stays above the routes that do not.
+7. With an availability reading, `exhausted` routes are removed and `projected` ones move below the healthy routes.
 
-The same registry, query and reading always give the same answer.
+The same registry, query, reading and time always give the same answer.
 
 ## Reference
 

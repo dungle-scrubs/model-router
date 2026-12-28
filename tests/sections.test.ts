@@ -1480,6 +1480,7 @@ describe("validateRouterSections", () => {
   test("a valid router section returns its rank list", () => {
     const loaded = loadRegistry({ path: FULL });
     expect(validateRouterSections(loaded)).toEqual({
+      peaks: {},
       policies: {},
       questions: {},
       rank: ["coding", "intelligence"],
@@ -1740,6 +1741,7 @@ describe("validateRouterSections", () => {
       expect(
         validateRouterSections(withQuestions({ browser: "Does the work need a browser?" })),
       ).toEqual({
+        peaks: {},
         policies: {},
         questions: { browser: "Does the work need a browser?" },
         rank: ["coding"],

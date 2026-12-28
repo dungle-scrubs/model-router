@@ -42,6 +42,8 @@ export interface CliSink {
 }
 
 export interface CliIo {
+  /** The clock peak hours are read against. */
+  now(): Date;
   stdout: CliSink;
   stderr: CliSink;
   readStdin(): string;
@@ -300,6 +302,7 @@ export async function runCli(argv: readonly string[], io: Partial<CliIo> = {}): 
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
   const readStdin = io.readStdin ?? readStdinDefault;
+  const now = io.now ?? (() => new Date());
 
   let answerExit = EXIT_SUCCESS;
 
@@ -553,7 +556,7 @@ export async function runCli(argv: readonly string[], io: Partial<CliIo> = {}): 
           applyCliProfile(describePartial),
           describeImages.length === 0 ? rankOptions : { ...rankOptions, images: describeImages },
         );
-        const answer = rank(described.query, rankOptions);
+        const answer = rank(described.query, { ...rankOptions, now: now() });
         const merged = assembleAnswer(answer, availabilityLoad, described);
         stdout.write(`${JSON.stringify(merged)}\n`);
         answerExit = merged.routes.length === 0 ? EXIT_NO_ROUTE : EXIT_SUCCESS;
@@ -576,7 +579,7 @@ export async function runCli(argv: readonly string[], io: Partial<CliIo> = {}): 
       validateRouterSections(loadedRegistry);
       const parsed = parseQuery(raw);
       const answer = assembleAnswer(
-        rank(applyCliProfile(parsed), { ...rankOptions, registry: loadedRegistry }),
+        rank(applyCliProfile(parsed), { ...rankOptions, now: now(), registry: loadedRegistry }),
         availabilityLoad,
       );
       stdout.write(`${JSON.stringify(answer)}\n`);

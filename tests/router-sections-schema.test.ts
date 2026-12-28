@@ -46,7 +46,25 @@ function taskCase(name: string, patch: Record<string, unknown>, valid = false) {
 function policyCase(name: string, patch: Record<string, unknown>, valid = false) {
   section(name, "policy", { "policy-a": { ...policy, ...patch } }, valid);
 }
-for (const key of ["router", "tasks", "policy"]) {
+const window = { days: ["mon"], from: "01:00", to: "04:00" };
+const peakEntry = { factor: 2, windows: [window] };
+function peakCase(name: string, value: unknown, valid = false) {
+  section(name, "peaks", { "model-a@harness-x": value }, valid);
+}
+peakCase("peak entry", peakEntry, true);
+peakCase("peak to 24:00", { ...peakEntry, windows: [{ ...window, to: "24:00" }] }, true);
+section("empty peaks", "peaks", {}, true);
+for (const factor of [1, 0, "2", null]) peakCase(`peak factor ${factor}`, { ...peakEntry, factor });
+for (const windows of [[], "x", [7]])
+  peakCase(`peak windows ${JSON.stringify(windows)}`, { ...peakEntry, windows });
+for (const patch of [{ days: [] }, { days: ["Monday"] }, { from: "1:00" }, { from: "24:00" }])
+  peakCase(`peak window ${JSON.stringify(patch)}`, {
+    ...peakEntry,
+    windows: [{ ...window, ...patch }],
+  });
+peakCase("peak unknown field", { ...peakEntry, zone: "UTC" });
+peakCase("peak window unknown field", { ...peakEntry, windows: [{ ...window, zone: "UTC" }] });
+for (const key of ["router", "tasks", "policy", "peaks"]) {
   for (const value of [null, [], "x", 7])
     section(`${key} not object ${JSON.stringify(value)}`, key, value);
 }
